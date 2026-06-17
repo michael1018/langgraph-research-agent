@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LangGraph Research Assistant</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #7c6af7, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: #64748b;
+      margin-bottom: 36px;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: #1e2130;
+      border: 1px solid #2d3148;
+      border-radius: 12px;
+      padding: 24px;
+      width: 100%;
+      max-width: 760px;
+      margin-bottom: 20px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 12px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 1rem;
+      padding: 12px 16px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus { border-color: #7c6af7; }
+
+    button {
+      background: #7c6af7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) { background: #6b5ce7; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Progress steps */
+    #progress { display: none; }
+
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 14px 0;
+      border-bottom: 1px solid #2d3148;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .step:last-child { border-bottom: none; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .step-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .icon-planner    { background: #1e3a5f; color: #38bdf8; }
+    .icon-researcher { background: #1e3f2d; color: #4ade80; }
+    .icon-writer     { background: #3d2a5f; color: #c084fc; }
+
+    .step-body { flex: 1; }
+
+    .step-label {
+      font-weight: 600;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+
+    .step-detail {
+      color: #94a3b8;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+
+    /* Spinner for in-progress step */
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #7c6af7;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Report */
+    #report-card { display: none; }
+
+    #report-card h2 {
+      font-size: 1.1rem;
+      color: #94a3b8;
+      margin-bottom: 16px;
+      font-weight: 500;
+    }
+
+    .report-content {
+      color: #cbd5e1;
+      line-height: 1.8;
+      font-size: 0.95rem;
+    }
+
+    .report-content h1, .report-content h2, .report-content h3 {
+      color: #e2e8f0;
+      margin: 1.2em 0 0.4em;
+      -webkit-text-fill-color: #e2e8f0;
+      background: none;
+    }
+
+    .report-content p { margin-bottom: 0.8em; }
+    .report-content ul, .report-content ol { padding-left: 1.4em; margin-bottom: 0.8em; }
+    .report-content li { margin-bottom: 0.3em; }
+    .report-content code {
+      background: #0f1117;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.88em;
+    }
+
+    /* Architecture diagram */
+    .diagram-card h2 {
+      font-size: 1.1rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    .diagram-card .diagram-subtitle {
+      color: #475569;
+      font-size: 0.82rem;
+      margin-bottom: 16px;
+    }
+
+    #diagram-canvas {
+      width: 100%;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+    }
+
+    #diagram-canvas svg {
+      max-width: 100%;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>LangGraph Research Assistant</h1>
+  <p class="subtitle">Enter any topic and the AI Agent will break it down, research it, and generate a report</p>
+
+  <div class="card diagram-card">
+    <h2>Agent Architecture</h2>
+    <p class="diagram-subtitle">How the agent processes your topic step by step</p>
+    <div id="diagram-canvas"></div>
+  </div>
+
+  <div class="card">
+    <div class="input-row">
+      <input type="text" id="topic" placeholder="e.g. The future of quantum computing" />
+      <button id="btn" onclick="startResearch()">Start Research</button>
+    </div>
+  </div>
+
+  <div class="card" id="progress">
+    <div id="steps"></div>
+  </div>
+
+  <div class="card" id="report-card">
+    <h2>Final Report</h2>
+    <div class="report-content" id="report-body"></div>
+  </div>
+
+  <script>
+    const iconMap = {
+      planner:    { cls: 'icon-planner',    emoji: '🗂' },
+      researcher: { cls: 'icon-researcher', emoji: '🔍' },
+      writer:     { cls: 'icon-writer',     emoji: '✍️' },
+    };
+
+    let currentSpinner = null;
+
+    function addStep(node, label, detail) {
+      // remove spinner from previous step
+      if (currentSpinner) {
+        currentSpinner.remove();
+        currentSpinner = null;
+      }
+
+      const stepsEl = document.getElementById('steps');
+      const info = iconMap[node] || { cls: '', emoji: '⚙' };
+
+      const step = document.createElement('div');
+      step.className = 'step';
+      step.innerHTML = `
+        <div class="step-icon ${info.cls}">${info.emoji}</div>
+        <div class="step-body">
+          <div class="step-label">${label}<span class="spinner" id="spinner-${node}"></span></div>
+          ${detail ? `<div class="step-detail">${detail}</div>` : ''}
+        </div>`;
+      stepsEl.appendChild(step);
+
+      currentSpinner = document.getElementById(`spinner-${node}`);
+    }
+
+    function stopSpinner() {
+      if (currentSpinner) {
+        currentSpinner.remove();
+        currentSpinner = null;
+      }
+    }
+
+    async function startResearch() {
+      const topic = document.getElementById('topic').value.trim();
+      if (!topic) return;
+
+      document.getElementById('btn').disabled = true;
+      document.getElementById('steps').innerHTML = '';
+      document.getElementById('report-body').innerHTML = '';
+      document.getElementById('progress').style.display = 'block';
+      document.getElementById('report-card').style.display = 'none';
+
+      const res = await fetch('/research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic }),
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const data = JSON.parse(line.slice(6));
+
+          if (data.type === 'progress') {
+            addStep(data.node, data.label, data.detail);
+          } else if (data.type === 'report') {
+            stopSpinner();
+            addStep(data.node, data.label, 'Report generated');
+            stopSpinner();
+            document.getElementById('report-card').style.display = 'block';
+            document.getElementById('report-body').innerHTML = marked.parse(data.report);
+          } else if (data.type === 'done') {
+            stopSpinner();
+            document.getElementById('btn').disabled = false;
+          }
+        }
+      }
+
+      document.getElementById('btn').disabled = false;
+    }
+
+    document.getElementById('topic').addEventListener('keydown', e => {
+      if (e.key === 'Enter') startResearch();
+    });
+
+    // Render architecture diagram as inline SVG
+    document.getElementById('diagram-canvas').innerHTML = `
+<svg viewBox="0 0 620 480" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI',system-ui,sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#4a5180"/>
+    </marker>
+    <marker id="arr-loop" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#7c6af7"/>
+    </marker>
+    <marker id="arr-green" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L8,3 z" fill="#4ade80"/>
+    </marker>
+  </defs>
+
+  <!-- START -->
+  <circle cx="310" cy="36" r="28" fill="#0d2b1a" stroke="#4ade80" stroke-width="2"/>
+  <text x="310" y="32" text-anchor="middle" fill="#4ade80" font-weight="bold" font-size="12">START</text>
+  <text x="310" y="48" text-anchor="middle" fill="#4ade80" font-size="10">user input</text>
+
+  <!-- START -> planner -->
+  <line x1="310" y1="64" x2="310" y2="104" stroke="#4a5180" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- planner -->
+  <rect x="200" y="106" width="220" height="52" rx="8" fill="#16213a" stroke="#38bdf8" stroke-width="2"/>
+  <text x="310" y="128" text-anchor="middle" fill="#38bdf8" font-weight="bold">planner</text>
+  <text x="310" y="146" text-anchor="middle" fill="#64748b" font-size="11">Breaks topic into sub-questions</text>
+
+  <!-- planner -> researcher -->
+  <line x1="310" y1="158" x2="310" y2="198" stroke="#4a5180" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- researcher -->
+  <rect x="200" y="200" width="220" height="52" rx="8" fill="#16213a" stroke="#4ade80" stroke-width="2"/>
+  <text x="310" y="222" text-anchor="middle" fill="#4ade80" font-weight="bold">researcher</text>
+  <text x="310" y="240" text-anchor="middle" fill="#64748b" font-size="11">Searches each sub-question</text>
+
+  <!-- researcher -> evaluator -->
+  <line x1="310" y1="252" x2="310" y2="292" stroke="#4a5180" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- evaluator -->
+  <rect x="200" y="294" width="220" height="52" rx="8" fill="#16213a" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="310" y="316" text-anchor="middle" fill="#f59e0b" font-weight="bold">evaluator</text>
+  <text x="310" y="334" text-anchor="middle" fill="#64748b" font-size="11">Enough data?</text>
+
+  <!-- evaluator -> writer (yes) -->
+  <line x1="310" y1="346" x2="310" y2="386" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arr-green)"/>
+  <text x="322" y="370" fill="#4ade80" font-size="11">yes</text>
+
+  <!-- evaluator -> researcher loop (no) -->
+  <path d="M420,320 C510,320 510,226 420,226" fill="none" stroke="#7c6af7" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr-loop)"/>
+  <text x="468" y="298" text-anchor="middle" fill="#7c6af7" font-size="11">no</text>
+  <text x="468" y="312" text-anchor="middle" fill="#7c6af7" font-size="11">(max 3x)</text>
+
+  <!-- writer -->
+  <rect x="200" y="388" width="220" height="52" rx="8" fill="#16213a" stroke="#c084fc" stroke-width="2"/>
+  <text x="310" y="410" text-anchor="middle" fill="#c084fc" font-weight="bold">writer</text>
+  <text x="310" y="428" text-anchor="middle" fill="#64748b" font-size="11">Compiles final report</text>
+
+  <!-- writer -> END -->
+  <line x1="310" y1="440" x2="310" y2="452" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arr-green)"/>
+
+  <!-- END -->
+  <circle cx="310" cy="464" r="16" fill="#0d2b1a" stroke="#4ade80" stroke-width="2"/>
+  <text x="310" y="469" text-anchor="middle" fill="#4ade80" font-weight="bold" font-size="11">END</text>
+</svg>`;
+  </script>
+</body>
+</html>
